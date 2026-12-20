@@ -18,11 +18,11 @@ jobs:
       - name: Assemble APK from parts
         run: |
           set -e
-          PARTS=$(find . -name 'part_*' -not -path './.git/*' | sort)
-          if [ -z "$PARTS" ]; then echo "Куски part_00, part_01, part_02 не найдены"; exit 1; fi
-          echo "$PARTS"
-          cat $PARTS > gallery.apk
+          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 ls -l
+          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 cat > gallery.apk
           ls -l gallery.apk
+          SIZE=$(stat -c %s gallery.apk)
+          if [ "$SIZE" != "53107674" ]; then echo "Размер $SIZE, а должен быть 53107674: куски лишние, не все или перепутаны"; exit 1; fi
           unzip -tq gallery.apk | tail -1
 
       - name: Get apktool
