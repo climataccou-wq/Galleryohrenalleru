@@ -1,63 +1,43 @@
-name: Decompile Gallery
+name: Build APK from ZIP
 
 on:
   push:
   workflow_dispatch:
 
 jobs:
-  decompile:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          set -e
+          ZIP=$(ls ./*.zip | head -1)
+          echo "Using $ZIP"
+          mkdir -p project
+          unzip -q -o "$ZIP" -d project
+          SETTINGS=$(find project -name settings.gradle | head -1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle не найден в зипе"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Assemble APK from parts
-        run: |
-          set -e
-          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 ls -l
-          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 cat > gallery.apk
-          ls -l gallery.apk
-          SIZE=$(stat -c %s gallery.apk)
-          if [ "$SIZE" != "53107674" ]; then echo "Размер $SIZE, а должен быть 53107674: куски лишние, не все или перепутаны"; exit 1; fi
-          unzip -tq gallery.apk | tail -1
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
 
-      - name: Get apktool
-        run: curl -fL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" || true
 
-      - name: Decompile
-        run: java -jar apktool.jar d gallery.apk -o out -f
-
-      - name: Find the AI (star) menu code
-        run: |
-          mkdir -p report/smali report/res
-          : > report/info.txt
-          for word in "Удаление объектов" "Улучшить"; do
-            echo "=== строка: $word" >> report/info.txt
-            grep -rn --include=strings.xml -F "$word" out/res/values*/ >> report/info.txt || true
-          done
-          names=$(grep -rh --include=strings.xml -E "Удаление объектов|Улучшить" out/res/values*/ \
-                  | sed -n 's/.*name="\([^"]*\)".*/\1/p' | sort -u)
-          for n in $names; do
-            id=$(grep -h "type=\"string\" name=\"$n\"" out/res/values/public.xml | sed -n 's/.*id="\(0x[0-9a-f]*\)".*/\1/p' | head -1)
-            echo "name=$n id=$id" >> report/info.txt
-            [ -z "$id" ] && continue
-            grep -rlF "$id" out/smali* 2>/dev/null | while read f; do
-              echo "  smali: $f" >> report/info.txt
-              mkdir -p "report/smali/$(dirname "$f")"; cp "$f" "report/smali/$f"
-            done
-            grep -rlF "@string/$n" out/res 2>/dev/null | while read f; do
-              echo "  res: $f" >> report/info.txt
-              mkdir -p "report/res/$(dirname "$f")"; cp "$f" "report/res/$f"
-            done
-          done
-          head -100 report/info.txt
-          du -sh report
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gallery-menu-report
-          path: report/
+          name: GolubDraw-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
