@@ -1,0 +1,63 @@
+name: Decompile Gallery
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Assemble APK from parts
+        run: |
+          set -e
+          PARTS=$(find . -name 'part_*' -not -path './.git/*' | sort)
+          if [ -z "$PARTS" ]; then echo "Куски part_00, part_01, part_02 не найдены"; exit 1; fi
+          echo "$PARTS"
+          cat $PARTS > gallery.apk
+          ls -l gallery.apk
+          unzip -tq gallery.apk | tail -1
+
+      - name: Get apktool
+        run: curl -fL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+
+      - name: Decompile
+        run: java -jar apktool.jar d gallery.apk -o out -f
+
+      - name: Find the AI (star) menu code
+        run: |
+          mkdir -p report/smali report/res
+          : > report/info.txt
+          for word in "Удаление объектов" "Улучшить"; do
+            echo "=== строка: $word" >> report/info.txt
+            grep -rn --include=strings.xml -F "$word" out/res/values*/ >> report/info.txt || true
+          done
+          names=$(grep -rh --include=strings.xml -E "Удаление объектов|Улучшить" out/res/values*/ \
+                  | sed -n 's/.*name="\([^"]*\)".*/\1/p' | sort -u)
+          for n in $names; do
+            id=$(grep -h "type=\"string\" name=\"$n\"" out/res/values/public.xml | sed -n 's/.*id="\(0x[0-9a-f]*\)".*/\1/p' | head -1)
+            echo "name=$n id=$id" >> report/info.txt
+            [ -z "$id" ] && continue
+            grep -rlF "$id" out/smali* 2>/dev/null | while read f; do
+              echo "  smali: $f" >> report/info.txt
+              mkdir -p "report/smali/$(dirname "$f")"; cp "$f" "report/smali/$f"
+            done
+            grep -rlF "@string/$n" out/res 2>/dev/null | while read f; do
+              echo "  res: $f" >> report/info.txt
+              mkdir -p "report/res/$(dirname "$f")"; cp "$f" "report/res/$f"
+            done
+          done
+          head -100 report/info.txt
+          du -sh report
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-menu-report
+          path: report/
