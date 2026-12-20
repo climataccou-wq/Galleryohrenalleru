@@ -1,43 +1,53 @@
-name: Build APK from ZIP
+name: Decompile Gallery
 
 on:
   push:
   workflow_dispatch:
 
 jobs:
-  build:
+  decompile:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Unzip project
-        run: |
-          set -e
-          ZIP=$(ls ./*.zip | head -1)
-          echo "Using $ZIP"
-          mkdir -p project
-          unzip -q -o "$ZIP" -d project
-          SETTINGS=$(find project -name settings.gradle | head -1)
-          if [ -z "$SETTINGS" ]; then echo "settings.gradle не найден в зипе"; exit 1; fi
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.7
+      - name: Assemble APK from parts
+        run: |
+          set -e
+          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 ls -l
+          find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 cat > gallery.apk
+          ls -l gallery.apk
+          SIZE=$(stat -c %s gallery.apk)
+          if [ "$SIZE" != "53107674" ]; then echo "Размер $SIZE, а должен быть 53107674: куски лишние, не все или перепутаны"; exit 1; fi
+          unzip -tq gallery.apk | tail -1
 
-      - name: Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" || true
+      - name: Get apktool
+        run: curl -fL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
 
-      - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --no-daemon
+      - name: Decompile
+        run: java -jar apktool.jar d gallery.apk -o out -f
+
+      - name: Find menu registration code
+        run: |
+          mkdir -p report2
+          grep -rlE 'R\$string;->(remaster|object_eraser|remaster_picture):I' out/smali* > report2/list_users.txt || true
+          grep -rl 'RemasterMenuItem;-><init>' out/smali* > report2/list_creators.txt || true
+          find out/smali* -type f \( -iname '*eraser*' -o -iname '*ObjectEras*' -o -iname '*AiEdit*' -o -iname '*GenerativeEdit*' -o -iname '*MenuItem*.smali' \) | grep -v 'R\$' > report2/list_classes.txt || true
+          grep -rlE 'remaster|object_eraser|eraser' out/res/menu* > report2/list_res_menu.txt 2>/dev/null || true
+          cat report2/list_users.txt report2/list_creators.txt report2/list_res_menu.txt > report2/copy.txt
+          grep -iE 'eraser|AiEdit|Generative' report2/list_classes.txt >> report2/copy.txt || true
+          sort -u report2/copy.txt | head -120 | while read f; do
+            [ -f "$f" ] || continue
+            mkdir -p "report2/files/$(dirname "$f")"; cp "$f" "report2/files/$f"
+          done
+          wc -l report2/*.txt
+          du -sh report2
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GolubDraw-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          name: gallery-menu-report2
+          path: report2/
