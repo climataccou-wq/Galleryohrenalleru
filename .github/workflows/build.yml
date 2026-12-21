@@ -1,4 +1,4 @@
-name: Build modded Gallery
+name: Build modded Gallery (copy)
 
 on:
   push:
@@ -300,6 +300,63 @@ jobs:
           print('OK: manifest')
           PY
 
+          python3 <<'PY'
+          import os, re
+          OLD = 'com.sec.android.gallery3d'
+          NEW = 'com.golub.gallery3d'
+          mp = 'out/AndroidManifest.xml'
+          m = open(mp, encoding='utf-8').read()
+
+          # Что объявляет само приложение: провайдеры и свои права. Их нужно переименовать,
+          # иначе Android отказывает: «конфликтует с установленным приложением».
+          names = set()
+          for v in re.findall(r'android:authorities="([^"]*)"', m):
+              for a in v.split(';'):
+                  if a == OLD or a.startswith(OLD + '.'):
+                      names.add(a)
+          for v in re.findall(r'<permission [^>]*?android:name="([^"]*)"', m):
+              if v.startswith(OLD + '.'):
+                  names.add(v)
+          names = sorted(names, key=len, reverse=True)
+          print('Переименовываем', len(names), 'имён:')
+          for n in names:
+              print('  ', n, '->', n.replace(OLD, NEW, 1))
+          assert len(names) >= 5, 'слишком мало имён: манифест устроен иначе'
+
+          def rename(text):
+              for n in names:
+                  text = text.replace(n, n.replace(OLD, NEW, 1))
+              return text
+
+          # manifest: package + имена
+          assert m.count('package="%s"' % OLD) == 1
+          m = m.replace('package="%s"' % OLD, 'package="%s"' % NEW)
+          m = rename(m)
+          open(mp, 'w', encoding='utf-8').write(m)
+
+          # smali и xml-ресурсы: те же строки
+          changed = 0
+          for root, _, files in os.walk('out'):
+              if root.startswith('out/original') or root.startswith('out/unknown'):
+                  continue
+              for f in files:
+                  if not (f.endswith('.smali') or (f.endswith('.xml') and '/res/' in root + '/')):
+                      continue
+                  p = os.path.join(root, f)
+                  try:
+                      t = open(p, encoding='utf-8').read()
+                  except Exception:
+                      continue
+                  if OLD not in t:
+                      continue
+                  t2 = rename(t)
+                  if t2 != t:
+                      open(p, 'w', encoding='utf-8').write(t2)
+                      changed += 1
+          print('Изменено файлов:', changed)
+          print('OK: новое имя пакета', NEW)
+          PY
+
       - name: Rebuild
         run: java -jar apktool.jar b out -o mod_unsigned.apk
 
@@ -310,11 +367,11 @@ jobs:
           echo "build-tools: $BT"
           "$BT/zipalign" -p -f 4 mod_unsigned.apk mod_aligned.apk
           keytool -genkeypair -keystore mod.jks -alias golub -keyalg RSA -keysize 2048 -validity 10000 -storepass golub123 -keypass golub123 -dname "CN=Golub"
-          "$BT/apksigner" sign --ks mod.jks --ks-pass pass:golub123 --key-pass pass:golub123 --out Gallery-Samsung-mod.apk mod_aligned.apk
-          "$BT/apksigner" verify -v Gallery-Samsung-mod.apk | head -5
-          ls -l Gallery-Samsung-mod.apk
+          "$BT/apksigner" sign --ks mod.jks --ks-pass pass:golub123 --key-pass pass:golub123 --out Gallery-Samsung-copy.apk mod_aligned.apk
+          "$BT/apksigner" verify -v Gallery-Samsung-copy.apk | head -5
+          ls -l Gallery-Samsung-copy.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Gallery-Samsung-mod
-          path: Gallery-Samsung-mod.apk
+          name: Gallery-Samsung-copy
+          path: Gallery-Samsung-copy.apk
