@@ -1,11 +1,10 @@
-name: Build modded Gallery (copy)
+name: Find permission check
 
 on:
-  push:
   workflow_dispatch:
 
 jobs:
-  build:
+  find:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +18,8 @@ jobs:
         run: |
           set -e
           find . -name 'part_*' -not -path './.git/*' -print0 | sort -z | xargs -0 cat > gallery.apk
-          ls -l gallery.apk
           SIZE=$(stat -c %s gallery.apk)
-          if [ "$SIZE" != "53107674" ]; then echo "Размер $SIZE, а должен быть 53107674: куски лишние, не все или перепутаны"; exit 1; fi
-          unzip -tq gallery.apk | tail -1
+          if [ "$SIZE" != "53107674" ]; then echo "Размер $SIZE, а должен быть 53107674"; exit 1; fi
 
       - name: Get apktool
         run: curl -fL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
@@ -30,351 +27,29 @@ jobs:
       - name: Decompile
         run: java -jar apktool.jar d gallery.apk -o out -f
 
-      - name: Add the button
+      - name: Collect permission code
         run: |
-          set -e
-          ITEMS=$(dirname "$(find out -name AiEditItem.smali -path '*viewer2/aiedit/items/*' | head -1)")
-          [ -d "$ITEMS" ] || { echo "Папка aiedit/items не найдена"; exit 1; }
-          echo "ITEMS=$ITEMS"
-
-          cat > "$ITEMS/DrawObjectAiEdit.smali" <<'SMALI'
-          .class public Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectAiEdit;
-          .super Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;
-          .source "SourceFile"
-
-
-          .method public constructor <init>(Lcom/samsung/android/gallery/app/controller/EventContext;Lcom/samsung/android/gallery/support/actioninvoker/ActionInvoker;)V
-              .locals 1
-
-              sget-object v0, Lcom/samsung/android/gallery/module/aiedit/AiEditType;->ObjectEraser:Lcom/samsung/android/gallery/module/aiedit/AiEditType;
-
-              invoke-direct {p0, p1, p2, v0}, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;-><init>(Lcom/samsung/android/gallery/app/controller/EventContext;Lcom/samsung/android/gallery/support/actioninvoker/ActionInvoker;Lcom/samsung/android/gallery/module/aiedit/AiEditType;)V
-
-              return-void
-          .end method
-
-          .method public execute(Lcom/samsung/android/gallery/module/data/MediaItem;Z)V
-              .locals 5
-
-              invoke-super {p0, p1, p2}, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;->execute(Lcom/samsung/android/gallery/module/data/MediaItem;Z)V
-
-              :try_start_0
-              invoke-static {p1}, Lcom/samsung/android/gallery/module/data/ContentUri;->getUri(Lcom/samsung/android/gallery/module/abstraction/FileItemInterface;)Landroid/net/Uri;
-
-              move-result-object v0
-
-              iget-object p0, p0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;->mEventContext:Lcom/samsung/android/gallery/app/controller/EventContext;
-
-              invoke-interface {p0}, Lcom/samsung/android/gallery/app/controller/EventContext;->getContext()Landroid/content/Context;
-
-              move-result-object p0
-
-              new-instance v1, Landroid/content/Intent;
-
-              const-string v2, "android.intent.action.SEND"
-
-              invoke-direct {v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
-
-              const-string v2, "com.golub.draw"
-
-              const-string v3, "com.golub.draw.DrawActivity"
-
-              invoke-virtual {v1, v2, v3}, Landroid/content/Intent;->setClassName(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
-
-              const-string v3, "image/*"
-
-              invoke-virtual {v1, v3}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
-
-              const-string v3, "android.intent.extra.STREAM"
-
-              invoke-virtual {v1, v3, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
-
-              const v3, 0x10000001
-
-              invoke-virtual {v1, v3}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
-
-              const/4 v3, 0x1
-
-              invoke-virtual {p0, v2, v0, v3}, Landroid/content/Context;->grantUriPermission(Ljava/lang/String;Landroid/net/Uri;I)V
-
-              invoke-virtual {p0, v1}, Landroid/content/Context;->startActivity(Landroid/content/Intent;)V
-              :try_end_0
-              .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
-
-              :goto_0
-              return-void
-
-              :catch_0
-              move-exception v0
-
-              goto :goto_0
-          .end method
-
-          .method public getExecuteTriggerType()Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/ExecuteTriggerType;
-              .locals 0
-
-              sget-object p0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/ExecuteTriggerType;->COLLAPSE_ONLY:Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/ExecuteTriggerType;
-
-              return-object p0
-          .end method
-
-          .method public getIconResId()I
-              .locals 3
-
-              iget-object v0, p0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;->mEventContext:Lcom/samsung/android/gallery/app/controller/EventContext;
-
-              invoke-interface {v0}, Lcom/samsung/android/gallery/app/controller/EventContext;->getContext()Landroid/content/Context;
-
-              move-result-object v0
-
-              invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
-
-              move-result-object v1
-
-              invoke-virtual {v0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
-
-              move-result-object v0
-
-              const-string v2, "golub_ic_draw"
-
-              const-string p0, "drawable"
-
-              invoke-virtual {v1, v2, p0, v0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
-
-              move-result p0
-
-              return p0
-          .end method
-
-          .method public getTitleResId()I
-              .locals 3
-
-              iget-object v0, p0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;->mEventContext:Lcom/samsung/android/gallery/app/controller/EventContext;
-
-              invoke-interface {v0}, Lcom/samsung/android/gallery/app/controller/EventContext;->getContext()Landroid/content/Context;
-
-              move-result-object v0
-
-              invoke-virtual {v0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
-
-              move-result-object v1
-
-              invoke-virtual {v0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
-
-              move-result-object v0
-
-              const-string v2, "golub_draw_object"
-
-              const-string p0, "string"
-
-              invoke-virtual {v1, v2, p0, v0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
-
-              move-result p0
-
-              return p0
-          .end method
-
-          .method public isNeedCloudOnlyDownload()Z
-              .locals 0
-
-              const/4 p0, 0x1
-
-              return p0
-          .end method
-
-          .method public load(Lcom/samsung/android/gallery/module/data/MediaItem;Landroid/graphics/Bitmap;)Ljava/util/List;
-              .locals 1
-
-              invoke-interface {p1}, Lcom/samsung/android/gallery/module/abstraction/FileItemInterface;->isJpeg()Z
-
-              move-result v0
-
-              if-nez v0, :cond_ok
-
-              invoke-interface {p1}, Lcom/samsung/android/gallery/module/abstraction/FileItemInterface;->isPng()Z
-
-              move-result v0
-
-              if-nez v0, :cond_ok
-
-              invoke-interface {p1}, Lcom/samsung/android/gallery/module/abstraction/FileItemInterface;->isHeif()Z
-
-              move-result v0
-
-              if-nez v0, :cond_ok
-
-              const/4 v0, 0x0
-
-              return-object v0
-
-              :cond_ok
-              invoke-static {p0}, Ljava/util/List;->of(Ljava/lang/Object;)Ljava/util/List;
-
-              move-result-object v0
-
-              return-object v0
-          .end method
-          SMALI
-
-          cat > "$ITEMS/DrawObjectCtor.smali" <<'SMALI'
-          .class public final Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectCtor;
-          .super Ljava/lang/Object;
-          .source "SourceFile"
-
-          # interfaces
-          .implements Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItemFactory$AiEditItemConstructor;
-
-
-          .method public constructor <init>()V
-              .locals 0
-
-              invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-
-              return-void
-          .end method
-
-          .method public final apply(Lcom/samsung/android/gallery/app/controller/EventContext;Lcom/samsung/android/gallery/support/actioninvoker/ActionInvoker;)Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/AiEditItem;
-              .locals 1
-
-              new-instance v0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectAiEdit;
-
-              invoke-direct {v0, p1, p2}, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectAiEdit;-><init>(Lcom/samsung/android/gallery/app/controller/EventContext;Lcom/samsung/android/gallery/support/actioninvoker/ActionInvoker;)V
-
-              return-object v0
-          .end method
-          SMALI
-
-          python3 - "$ITEMS" <<'PY'
-          import sys, os, re, glob
-          items = sys.argv[1]
-
-          # 1. Снимаем final с getIconResId / getTitleResId, чтобы переопределить их
-          p = os.path.join(items, 'AiEditItem.smali')
-          s = open(p, encoding='utf-8').read()
-          for m in ('getIconResId()I', 'getTitleResId()I'):
-              old = '.method public final ' + m
-              assert s.count(old) == 1, 'не найден ' + m
-              s = s.replace(old, '.method public ' + m)
-          open(p, 'w', encoding='utf-8').write(s)
-          print('OK: final снят')
-
-          # 2. Регистрируем пункт в списке ✨-меню (там же, где «Удаление объектов»)
-          p = os.path.join(items, 'AiEditItemFactory$AwesomeImageItemList$1.smali')
-          s = open(p, encoding='utf-8').read()
-          new = (':cond_0\n\n'
-                 '    new-instance v0, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectCtor;\n\n'
-                 '    invoke-direct {v0}, Lcom/samsung/android/gallery/app/ui/viewer2/aiedit/items/DrawObjectCtor;-><init>()V\n\n'
-                 '    invoke-virtual {p0, v0}, Ljava/util/AbstractCollection;->add(Ljava/lang/Object;)Z\n\n'
-                 '    return-void\n.end method')
-          s2, n = re.subn(r':cond_0\s+return-void\s+\.end method', lambda m: new, s)
-          assert n == 1, 'не найдено место для регистрации кнопки'
-          open(p, 'w', encoding='utf-8').write(s2)
-          print('OK: кнопка добавлена в список')
-
-          # 3. Строки
-          for d, text in (('values', 'Draw object'), ('values-ru', 'Дорисовать объект')):
-              p = os.path.join('out', 'res', d, 'strings.xml')
-              if not os.path.exists(p):
-                  print('нет', p); continue
-              s = open(p, encoding='utf-8').read()
-              assert s.count('</resources>') == 1
-              s = s.replace('</resources>', '    <string name="golub_draw_object">%s</string>\n</resources>' % text)
-              open(p, 'w', encoding='utf-8').write(s)
-              print('OK: строка в', p)
-
-          # 4. Иконка (карандаш)
-          os.makedirs('out/res/drawable', exist_ok=True)
-          open('out/res/drawable/golub_ic_draw.xml', 'w').write(
-          '<?xml version="1.0" encoding="utf-8"?>\n'
-          '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">\n'
-          '    <path android:fillColor="#FF9E9E9E" android:pathData="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z"/>\n'
-          '</vector>\n')
-          print('OK: иконка')
-
-          # 5. Видимость приложения «Голубь Дорисуй»
-          p = 'out/AndroidManifest.xml'
-          s = open(p, encoding='utf-8').read()
-          assert s.count('<queries>') == 1
-          s = s.replace('<queries>', '<queries>\n        <package android:name="com.golub.draw"/>')
-          open(p, 'w', encoding='utf-8').write(s)
-          print('OK: manifest')
-          PY
-
-          python3 <<'PY'
-          import os, re
-          OLD = 'com.sec.android.gallery3d'
-          NEW = 'com.golub.gallery3d'
-          mp = 'out/AndroidManifest.xml'
-          m = open(mp, encoding='utf-8').read()
-
-          # Что объявляет само приложение: провайдеры и свои права. Их нужно переименовать,
-          # иначе Android отказывает: «конфликтует с установленным приложением».
-          mapping = {}
-          app = m[m.index('<application'):]
-          for t in re.findall(r'<provider [^>]*>', app):
-              v = re.search(r'android:authorities="([^"]*)"', t)
-              if not v:
-                  continue
-              for a in v.group(1).split(';'):
-                  mapping[a] = a.replace(OLD, NEW, 1) if (a == OLD or a.startswith(OLD + '.')) else a + '.golub'
-          for v in re.findall(r'<permission [^>]*?android:name="([^"]*)"', m):
-              if v.startswith(OLD + '.'):
-                  mapping[v] = v.replace(OLD, NEW, 1)
-          names = sorted(mapping, key=len, reverse=True)
-          print('Переименовываем', len(names), 'имён:')
-          for n in names:
-              print('  ', n, '->', mapping[n])
-          assert len(names) >= 8, 'слишком мало имён: манифест устроен иначе'
-
-          def rename(text):
-              for n in names:
-                  text = text.replace(n, mapping[n])
-              return text
-
-          # manifest: package + имена
-          assert m.count('package="%s"' % OLD) == 1
-          m = m.replace('package="%s"' % OLD, 'package="%s"' % NEW)
-          m = rename(m)
-          open(mp, 'w', encoding='utf-8').write(m)
-
-          # smali и xml-ресурсы: те же строки
-          changed = 0
-          for root, _, files in os.walk('out'):
-              if root.startswith('out/original') or root.startswith('out/unknown'):
-                  continue
-              for f in files:
-                  if not (f.endswith('.smali') or (f.endswith('.xml') and '/res/' in root + '/')):
-                      continue
-                  p = os.path.join(root, f)
-                  try:
-                      t = open(p, encoding='utf-8').read()
-                  except Exception:
-                      continue
-                  if OLD not in t:
-                      continue
-                  t2 = rename(t)
-                  if t2 != t:
-                      open(p, 'w', encoding='utf-8').write(t2)
-                      changed += 1
-          print('Изменено файлов:', changed)
-          print('OK: новое имя пакета', NEW)
-          PY
-
-      - name: Rebuild
-        run: java -jar apktool.jar b out -o mod_unsigned.apk
-
-      - name: Align and sign
-        run: |
-          set -e
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          echo "build-tools: $BT"
-          "$BT/zipalign" -p -f 4 mod_unsigned.apk mod_aligned.apk
-          keytool -genkeypair -keystore mod.jks -alias golub -keyalg RSA -keysize 2048 -validity 10000 -storepass golub123 -keypass golub123 -dname "CN=Golub"
-          "$BT/apksigner" sign --ks mod.jks --ks-pass pass:golub123 --key-pass pass:golub123 --out Gallery-Samsung-copy.apk mod_aligned.apk
-          "$BT/apksigner" verify -v Gallery-Samsung-copy.apk | head -5
-          ls -l Gallery-Samsung-copy.apk
+          mkdir -p report4/files
+          grep -n "коснитесь пункта" out/res/values-ru/strings.xml > report4/str.txt || true
+          : > report4/ids.txt
+          : > report4/users.txt
+          for n in $(sed -n 's/.*name="\([^"]*\)".*/\1/p' report4/str.txt | head -3); do
+            id=$(grep -h "name=\"$n\"" out/res/values/public.xml | sed -n 's/.*id="\(0x[0-9a-f]*\)".*/\1/p' | head -1)
+            echo "$n $id" >> report4/ids.txt
+            grep -rlE "R[\$]string;->$n:I|$id" out/smali* >> report4/users.txt || true
+          done
+          find out/smali* -type f -iname '*Permission*' | grep -i 'samsung/android/gallery' > report4/permclasses.txt || true
+          grep -rl 'checkSelfPermission' out/smali*/com/samsung/android/gallery 2>/dev/null | head -40 > report4/checkers.txt || true
+          cat report4/users.txt report4/permclasses.txt report4/checkers.txt | sort -u | head -80 > report4/copy.txt
+          while read f; do
+            [ -f "$f" ] || continue
+            mkdir -p "report4/files/$(dirname "$f")"; cp "$f" "report4/files/$f"
+          done < report4/copy.txt
+          cp out/AndroidManifest.xml report4/AndroidManifest.xml
+          wc -l report4/*.txt
+          du -sh report4
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Gallery-Samsung-copy
-          path: Gallery-Samsung-copy.apk
+          name: gallery-permission-report4
+          path: report4/
