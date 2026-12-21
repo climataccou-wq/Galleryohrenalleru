@@ -1,6 +1,7 @@
 name: Find permission check
 
 on:
+  push:
   workflow_dispatch:
 
 jobs:
