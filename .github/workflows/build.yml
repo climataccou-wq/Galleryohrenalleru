@@ -31,23 +31,25 @@ jobs:
       - name: Decompile
         run: java -jar apktool.jar d gallery.apk -o out -f
 
-      - name: Find menu registration code
+      - name: Collect third report
         run: |
-          mkdir -p report2
-          grep -rlE 'R\$string;->(remaster|object_eraser|remaster_picture):I' out/smali* > report2/list_users.txt || true
-          grep -rl 'RemasterMenuItem;-><init>' out/smali* > report2/list_creators.txt || true
-          find out/smali* -type f \( -iname '*eraser*' -o -iname '*ObjectEras*' -o -iname '*AiEdit*' -o -iname '*GenerativeEdit*' -o -iname '*MenuItem*.smali' \) | grep -v 'R\$' > report2/list_classes.txt || true
-          grep -rlE 'remaster|object_eraser|eraser' out/res/menu* > report2/list_res_menu.txt 2>/dev/null || true
-          cat report2/list_users.txt report2/list_creators.txt report2/list_res_menu.txt > report2/copy.txt
-          grep -iE 'eraser|AiEdit|Generative' report2/list_classes.txt >> report2/copy.txt || true
-          sort -u report2/copy.txt | head -120 | while read f; do
-            [ -f "$f" ] || continue
-            mkdir -p "report2/files/$(dirname "$f")"; cp "$f" "report2/files/$f"
+          mkdir -p report3
+          P=$(find out/smali* -type d -path '*gallery/app/ui/viewer2/aiedit/items' | head -1)
+          cp "$P/b.smali" report3/items_b.smali || true
+          cp "$P/a.smali" report3/items_a.smali || true
+          find out/smali* -name 'StartSimplePhotoEditorCmd*.smali' -exec cp {} report3/ \; || true
+          find out/smali* -name 'MediaItem.smali' -path '*module/data/*' -exec cp {} report3/ \; || true
+          cp out/AndroidManifest.xml report3/AndroidManifest.xml
+          cp out/apktool.yml report3/apktool.yml
+          grep -n -iE 'нарис|рисова|draw' out/res/values-ru/strings.xml > report3/strings_ru.txt || true
+          grep -n -iE 'name="(draw|drawing|doodle|handwriting)[a-z_]*"' out/res/values/strings.xml > report3/strings_en.txt || true
+          for n in $(sed -n 's/.*name="\([^"]*\)".*/\1/p' report3/strings_ru.txt report3/strings_en.txt | sort -u); do
+            grep -h "type=\"string\" name=\"$n\"" out/res/values/public.xml >> report3/string_ids.txt || true
           done
-          wc -l report2/*.txt
-          du -sh report2
+          ls report3
+          du -sh report3
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gallery-menu-report2
-          path: report2/
+          name: gallery-menu-report3
+          path: report3/
