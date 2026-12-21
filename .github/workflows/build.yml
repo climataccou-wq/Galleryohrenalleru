@@ -309,23 +309,26 @@ jobs:
 
           # Что объявляет само приложение: провайдеры и свои права. Их нужно переименовать,
           # иначе Android отказывает: «конфликтует с установленным приложением».
-          names = set()
-          for v in re.findall(r'android:authorities="([^"]*)"', m):
-              for a in v.split(';'):
-                  if a == OLD or a.startswith(OLD + '.'):
-                      names.add(a)
+          mapping = {}
+          app = m[m.index('<application'):]
+          for t in re.findall(r'<provider [^>]*>', app):
+              v = re.search(r'android:authorities="([^"]*)"', t)
+              if not v:
+                  continue
+              for a in v.group(1).split(';'):
+                  mapping[a] = a.replace(OLD, NEW, 1) if (a == OLD or a.startswith(OLD + '.')) else a + '.golub'
           for v in re.findall(r'<permission [^>]*?android:name="([^"]*)"', m):
               if v.startswith(OLD + '.'):
-                  names.add(v)
-          names = sorted(names, key=len, reverse=True)
+                  mapping[v] = v.replace(OLD, NEW, 1)
+          names = sorted(mapping, key=len, reverse=True)
           print('Переименовываем', len(names), 'имён:')
           for n in names:
-              print('  ', n, '->', n.replace(OLD, NEW, 1))
-          assert len(names) >= 5, 'слишком мало имён: манифест устроен иначе'
+              print('  ', n, '->', mapping[n])
+          assert len(names) >= 8, 'слишком мало имён: манифест устроен иначе'
 
           def rename(text):
               for n in names:
-                  text = text.replace(n, n.replace(OLD, NEW, 1))
+                  text = text.replace(n, mapping[n])
               return text
 
           # manifest: package + имена
